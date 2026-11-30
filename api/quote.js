@@ -5,6 +5,8 @@ export default async function handler(req, res) {
 
   const rawSymbol = String(req.query.symbol || '').trim().toUpperCase();
   const clean = rawSymbol.replace(/\.NS$|\.BO$/i, '');
+  const prefExchange = String(req.query.exchange || 'AUTO').trim().toUpperCase();
+
   if (!clean) {
     return res.status(400).json({ error: 'Missing symbol query parameter' });
   }
@@ -43,13 +45,14 @@ export default async function handler(req, res) {
     return { symbol: clean, exchange, price, prevClose, dayChangePct };
   }
 
+  const tasks = prefExchange === 'BSE'
+    ? [tryYahoo('BSE'), tryGoogleFinance('BSE')]
+    : prefExchange === 'NSE'
+      ? [tryYahoo('NSE'), tryGoogleFinance('NSE')]
+      : [tryYahoo('NSE'), tryGoogleFinance('NSE'), tryYahoo('BSE'), tryGoogleFinance('BSE')];
+
   try {
-    const quote = await Promise.any([
-      tryYahoo('NSE'),
-      tryGoogleFinance('NSE'),
-      tryYahoo('BSE'),
-      tryGoogleFinance('BSE')
-    ]);
+    const quote = await Promise.any(tasks);
     res.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=30');
     return res.status(200).json(quote);
   } catch {
